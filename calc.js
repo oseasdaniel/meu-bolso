@@ -31,14 +31,14 @@
     const valem = contas(d, m).filter(x => !pulada(d, x, m));
     const fixos = soma(valem, x => x.valor), opcionais = soma(valem.filter(x => x.opcional), x => x.valor);
     const itens = d.cartao.filter(c => naFatura(c, m));
-    const cartao = soma(itens, c => c.valor);
+    const fatura = soma(itens, c => c.valor), cartao = soma(itens.filter(c => c.quem !== 'fora'), c => c.valor);
     const terceiro = soma(itens.filter(c => c.quem === 'outro'), c => c.valor);
     const dia = diaADia(d, m, mesAtual);
     const recebido = Number(d.terceiroPagou[m]) || 0;
     const gastos = fixos + cartao + dia;
     const guardar = d.guardei[m] != null ? Number(d.guardei[m]) : Number(d.cfg.guardarMes) || 0;
     const sobra = renda + recebido - gastos;
-    return { m, renda, fixos, opcionais, cartao, terceiro, dia, recebido, gastos, sobra, guardar, livre: sobra - guardar };
+    return { m, renda, fixos, opcionais, fatura, cartao, terceiro, dia, recebido, gastos, sobra, guardar, livre: sobra - guardar };
   }
   function previsao(d, mesAtual) {
     let ac = 0;

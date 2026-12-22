@@ -30,3 +30,7 @@ test('conta opcional pode ser pulada só naquele mês', () => {
   const d = base(); d.fixos = [{ id: 'a', valor: 30 }, { id: 'w', valor: 140, opcional: true }]; d.pulos = { '2027-02:w': true };
   const jan = C.resumo(d, '2027-01', '2027-01'), fev = C.resumo(d, '2027-02', '2027-01');
   assert.equal(jan.fixos, 170); assert.equal(jan.opcionais, 140); assert.equal(fev.fixos, 30); assert.equal(fev.opcionais, 0); assert.equal(fev.livre - jan.livre, 140); });
+test('parcela que outra pessoa paga entra na fatura, mas não no gasto', () => {
+  const d = base(), a = C.resumo(d, '2027-01', '2027-01'); d.cartao.push({ valor: 40.5, n: 3, ini: '2027-01', quem: 'fora' });
+  const b = C.resumo(d, '2027-01', '2027-01'), abr = C.resumo(d, '2027-04', '2027-01');
+  assert.equal(b.cartao, a.cartao); assert.equal(b.livre, a.livre); assert.equal(b.terceiro, a.terceiro); assert.equal(Math.round(b.fatura * 100), 6050); assert.equal(abr.fatura, 0); });
