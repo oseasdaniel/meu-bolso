@@ -79,7 +79,8 @@ const telas = {
     const dias = [...new Set(recentes.map(g => g.data))];
     $('#topo').innerHTML = `<div class="barra"><h1>Anotar gasto</h1><button class="redondo" data-a="ajustes" aria-label="Ajustes">${ic('ajustes')}</button></div>
       <form class="dizer" data-f="dizer"><input id="frase" name="frase" aria-label="Escreva ou dite o gasto" placeholder="gastei 45 no mercado" autocomplete="off" enterkeyhint="done"><button aria-label="Salvar gasto">${ic('envia')}</button></form>`;
-    return `<div class="cab"><h2>Toque para salvar</h2><span>Hoje: ${R(total)}</span></div>
+    const novo = !window.TESTE && !D.renda.length && !D.fixos.length && !D.gastos.length;
+    return `${novo ? '<section class="cartao"><h2>Traga seus dados</h2><p>Copie o texto na conversa com o Claude, volte aqui e toque no botão. Se o aparelho perguntar, toque em Colar.</p><button class="bt" data-a="colar">Colar meus dados</button><button class="bt leve" data-a="importar">Usar o arquivo</button></section>' : ''}<div class="cab"><h2>Toque para salvar</h2><span>Hoje: ${R(total)}</span></div>
       <div class="grade">${D.atalhos.map(a => `<button class="atalho" style="--c:${cat(a.cat).cor}" data-a="atalho" data-id="${esc(a.id)}">${ic(a.ic, 34)}<b>${esc(a.nome)}</b><span>${a.preco != null ? R(a.preco) : 'Digitar'}</span></button>`).join('')}</div>
       ${dias.length ? dias.map(d => `<section class="cartao"><div class="cab"><h2>${nomeDia(d)}</h2><span>${R(D.gastos.filter(g => g.data === d).reduce((t, g) => t + g.valor, 0))}</span></div><div class="lista">${recentes.filter(g => g.data === d).map(linhaGasto).join('')}</div></section>`).join('') : '<p class="vazio">Nenhum gasto anotado ainda.</p>'}`;
   },
@@ -115,7 +116,7 @@ const telas = {
     $('#topo').innerHTML = `<div class="barra"><h1>Ajustes</h1><button class="redondo" data-a="aba" data-t="anotar" aria-label="Fechar ajustes">${ic('x')}</button></div>`;
     const sec = (t, l, f, novo) => `<section class="cartao"><h2>${t}</h2><div class="lista">${D[l].map(x => `<button class="linha" data-a="item" data-l="${l}" data-id="${esc(x.id)}"><span class="t"><b>${esc(x.nome)}</b></span><span class="v">${f(x)}</span></button>`).join('')}</div>${novo ? `<button class="bt leve" data-a="item" data-l="${l}">${novo}</button>` : ''}</section>`;
     return `${guardaOk ? '' : '<p class="erro">Este navegador não está guardando os dados. Faça uma cópia antes de fechar.</p>'}
-      ${window.TESTE ? '<section class="cartao"><h2>Versão de teste</h2><p>Use para conhecer o app. O que você anotar aqui pode sumir; o app instalado guarda de verdade.</p></section>' : '<section class="cartao"><h2>Cópia de segurança</h2><p>Seus dados ficam só neste aparelho. Faça uma cópia toda semana.</p><button class="bt" data-a="exportar">Salvar cópia</button><button class="bt leve" data-a="importar">Trazer dados de uma cópia</button></section>'}
+      ${window.TESTE ? '<section class="cartao"><h2>Versão de teste</h2><p>Use para conhecer o app. O que você anotar aqui pode sumir; o app instalado guarda de verdade.</p></section>' : '<section class="cartao"><h2>Cópia de segurança</h2><p>Seus dados ficam só neste aparelho. Faça uma cópia toda semana.</p><button class="bt" data-a="exportar">Salvar cópia</button><button class="bt leve" data-a="colar">Colar dados copiados</button><button class="bt leve" data-a="importar">Trazer dados de uma cópia</button></section>'}
       <section class="cartao"><h2>Plano</h2><button class="linha" data-a="plano"><span class="t"><b>Meta e período</b><small>${nomeMes(D.cfg.inicio, 1)} a ${nomeMes(D.cfg.fim, 1)}</small></span><span class="v">${R(D.cfg.meta)}</span></button></section>
       ${sec('Atalhos', 'atalhos', a => a.preco != null ? R(a.preco) : 'Digitar', 'Novo atalho')}
       ${sec('Limites por categoria', 'cats', c => c.lim ? R(c.lim) : 'Sem limite')}
@@ -203,10 +204,26 @@ async function exportar() {
   try { if (navigator.canShare && navigator.canShare({ files: [arq] })) { await navigator.share({ files: [arq] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(arq); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); avisa('Cópia gerada');
 }
+// Aceita o texto mesmo com sobras em volta (aspas curvas, marcas de código, espaços).
+function leCopia(t) {
+  t = String(t || '').replace(/[\u201c\u201d]/g, '"'); const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b < a) return null;
+  try { return valida(JSON.parse(t.slice(a, b + 1))); } catch (e) { return null; }
+}
+function carrega(d) {
+  const antes = D; D = d; M = prende(mesAtual()); aba = 'anotar'; salva(); if ($('#folha').open) fecha(); scrollTo(0, 0);
+  avisa('Dados carregados', { Desfazer: () => { D = antes; salva(); } });
+}
+async function colar() {
+  let t = '';
+  try { t = await navigator.clipboard.readText(); } catch (e) { importar(); falha('Não consegui colar sozinho. Toque no campo do texto, segure e escolha Colar.'); return; }
+  const d = leCopia(t); if (d) return carrega(d);
+  importar(); falha(t.trim() ? 'O texto copiado não é a cópia dos seus dados, ou veio cortado. Copie de novo na conversa.' : 'Nada copiado ainda. Copie o texto na conversa e volte aqui.');
+}
 function importar() {
   folha('Trazer dados', `<p>Isso troca tudo o que está no app agora.</p><label>Arquivo da cópia<input type="file" id="arq" accept=".json,application/json,text/plain" style="padding:11px"></label><label>Ou cole o texto da cópia<textarea name="txt" id="c-txt"></textarea></label>`, f => {
     const a = $('#arq').files[0];
-    const usa = t => { let d = null; try { d = valida(JSON.parse(t)); } catch (e) { /* tratado abaixo */ } if (!d) return falha('Esse arquivo não é uma cópia do Meu Bolso.'); const antes = D; D = d; M = prende(mesAtual()); aba = 'anotar'; salva(); fecha(); avisa('Dados carregados', { Desfazer: () => { D = antes; salva(); } }); return false; };
+    const usa = t => { const d = leCopia(t); if (!d) return falha('Isso não é uma cópia do Meu Bolso, ou veio cortado.'); carrega(d); return false; };
     if (a) { a.text().then(usa, () => falha('Não consegui abrir o arquivo.')); return false; }
     if (!f.txt.trim()) return falha('Escolha o arquivo ou cole o texto.');
     return usa(f.txt);
@@ -230,7 +247,7 @@ const acoes = {
   gasto: b => editaGasto(D.gastos.find(g => g.id === b.dataset.id)), item: b => editaItem(b.dataset.l, b.dataset.id),
   pagar: b => { const k = M + ':' + b.dataset.id; if (D.pagos[k]) delete D.pagos[k]; else D.pagos[k] = true; salva(); },
   terceiro: () => { const m = M; folha(`${D.cfg.terceiro} pagou quanto?`, dinheiro(`Total pago em ${nomeMes(m)}`, 'valor', D.terceiroPagou[m], true), f => { const v = C.lerValor(f.valor || '0'); if (v == null) return falha('Digite um valor, como 300.'); if (v) D.terceiroPagou[m] = v; else delete D.terceiroPagou[m]; salva(); avisa('Pagamento anotado'); }); },
-  guardar: b => guardar(b.dataset.m), exportar, importar, plano, fechar: fecha,
+  guardar: b => guardar(b.dataset.m), exportar, importar, colar, plano, fechar: fecha,
   apagar: () => { const f = aoApagar; fecha(); f && f(); }, aviso: b => { const f = acaoAviso[b.dataset.k]; $('#aviso').classList.remove('on'); f && f(); }
 };
 document.addEventListener('click', e => {
