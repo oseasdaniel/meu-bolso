@@ -1,0 +1,4 @@
+# nunca publicar dados pessoais
+meus-dados*
+meu-bolso-*.json
+*.backup.json
