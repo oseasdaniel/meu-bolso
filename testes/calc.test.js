@@ -23,3 +23,10 @@ test('entende frases', () => {
   r = C.entender('moto 11 ontem', A); assert.equal(r.valor, 11); assert.ok(r.ontem); assert.equal(r.atalho.nome, 'Moto');
   assert.equal(C.entender('uber da bia', A).atalho.nome, 'Uber casa e Bia'); assert.equal(C.entender('uber para ufpa', A).atalho.nome, 'Uber casa e UFPA');
   assert.equal(C.entender('almocei no ru', A).atalho.nome, 'RU da UFPA'); assert.equal(C.entender('cinema 30', A).atalho, null); });
+test('conta sem primeiro mês só vale a partir do começo do plano', () => {
+  const d = base(); d.fixos = [{ id: 'a', valor: 30, ini: null, fim: null }];
+  assert.equal(C.resumo(d, '2026-12', '2026-12').fixos, 0); assert.equal(C.resumo(d, '2027-01', '2026-12').fixos, 30); assert.equal(C.contas(d, '2026-12').length, 0); });
+test('conta opcional pode ser pulada só naquele mês', () => {
+  const d = base(); d.fixos = [{ id: 'a', valor: 30 }, { id: 'w', valor: 140, opcional: true }]; d.pulos = { '2027-02:w': true };
+  const jan = C.resumo(d, '2027-01', '2027-01'), fev = C.resumo(d, '2027-02', '2027-01');
+  assert.equal(jan.fixos, 170); assert.equal(jan.opcionais, 140); assert.equal(fev.fixos, 30); assert.equal(fev.opcionais, 0); assert.equal(fev.livre - jan.livre, 140); });

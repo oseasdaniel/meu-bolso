@@ -36,7 +36,7 @@ const ic = (n, s = 26) => `<svg viewBox="0 0 40 40" width="${s}" height="${s}" a
 const copia = x => JSON.parse(JSON.stringify(x));
 let guardaOk = true;
 function valida(d) {
-  const lista = ['cats', 'atalhos', 'renda', 'fixos', 'cartao', 'gastos'], mapa = ['pagos', 'terceiroPagou', 'guardei'];
+  const lista = ['cats', 'atalhos', 'renda', 'fixos', 'cartao', 'gastos'], mapa = ['pagos', 'pulos', 'terceiroPagou', 'guardei'];
   if (!d || typeof d !== 'object' || !d.cfg || lista.some(k => !Array.isArray(d[k]))) return null;
   d = copia(d); mapa.forEach(k => { if (!d[k] || typeof d[k] !== 'object') d[k] = {}; });
   const mes = m => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : null, num = v => v === null || v === '' || !isFinite(v) ? null : Number(v);
@@ -85,21 +85,33 @@ const telas = {
       ${dias.length ? dias.map(d => `<section class="cartao"><div class="cab"><h2>${nomeDia(d)}</h2><span>${R(D.gastos.filter(g => g.data === d).reduce((t, g) => t + g.valor, 0))}</span></div><div class="lista">${recentes.filter(g => g.data === d).map(linhaGasto).join('')}</div></section>`).join('') : '<p class="vazio">Nenhum gasto anotado ainda.</p>'}`;
   },
   mes() {
+    if (M < D.cfg.inicio) {
+      const l = D.gastos.filter(g => g.data.slice(0, 7) === M).sort((a, b) => b.data.localeCompare(a.data));
+      $('#topo').innerHTML = topoMes('Seu mês') + `<p class="sub">Gastos anotados</p><div class="grande">${R(l.reduce((t, g) => t + g.valor, 0))}</div>`;
+      return `<section class="cartao"><h2>Mês fora do plano</h2><p>Seu plano começa em ${nomeMes(D.cfg.inicio)}. Aqui aparece só o que você anotar.</p>${l.length ? `<div class="lista">${l.map(linhaGasto).join('')}</div>` : ''}</section>`;
+    }
     const real = C.reaisPorCategoria(D, M), dentro = M >= D.cfg.inicio, p = C.previsao(D, mesAtual()).find(x => x.m === M);
     const comLim = D.cats.filter(c => c.lim || real[c.id]), limite = D.cats.reduce((t, c) => t + (c.lim || 0), 0), gasto = Object.values(real).reduce((t, v) => t + v, 0);
     $('#topo').innerHTML = topoMes('Seu mês') + `<p class="sub">${gasto > limite && limite ? 'Passou do limite do dia a dia em' : 'Ainda pode gastar no dia a dia'}</p><div class="grande">${R(Math.abs(limite - gasto))}</div>`;
-    const lin = (t, v, k = '') => `<div class="${k}"><span>${t}</span><span class="v ${v < 0 && /^Livre/.test(t) ? 'neg' : ''}">${R(v)}</span></div>`;
+    const lin = (t, v, k = '') => `<div class="${k}"><span>${t}</span><span class="v ${v < 0 && /^Sobra/.test(t) ? 'neg' : ''}">${R(v)}</span></div>`;
     return `<section class="cartao"><h2>Limites do mês</h2>${comLim.length ? comLim.map(c => { const g = real[c.id] || 0, l = c.lim || 0, pas = l && g > l; return `<div class="lim ${pas ? 'passou' : ''}" style="--c:${pas ? '#a8322f' : c.cor}"><div class="cab"><b>${esc(c.nome)}</b><span class="v">${R(g)}</span></div>${l ? `<div class="trilho"><i style="width:${Math.min(100, g / l * 100)}%"></i></div><small>${pas ? 'Passou ' + R(g - l) : 'Restam ' + R(l - g)} de ${R(l)}</small>` : ''}</div>`; }).join('') : '<p class="vazio">Defina limites em Ajustes.</p>'}</section>
-      ${dentro && p ? `<section class="cartao"><div class="cab"><h2>Previsão</h2><span class="selo ${p.situacao}">${SIT[p.situacao]}</span></div><div class="conta">${lin('Renda', p.renda)}${p.recebido ? lin(esc(D.cfg.terceiro) + ' pagou', p.recebido) : ''}${lin('Contas fixas', -p.fixos)}${lin('Cartão', -p.cartao)}${lin('Dia a dia', -p.dia)}${lin('Guardar', -p.guardar)}${lin('Livre no mês', p.livre, 'tot')}${lin('Livre acumulado', p.acumulado)}</div></section>` : `<p class="vazio">A previsão começa em ${nomeMes(D.cfg.inicio)}.</p>`}`;
+      ${dentro && p ? `<section class="cartao"><div class="cab"><h2>Previsão</h2><span class="selo ${p.situacao}">${SIT[p.situacao]}</span></div><div class="conta">${lin('Entra', p.renda)}${p.recebido ? lin(esc(D.cfg.terceiro) + ' pagou', p.recebido) : ''}${lin('Contas obrigatórias', p.opcionais - p.fixos)}${p.opcionais ? lin('Contas opcionais', -p.opcionais) : ''}${lin('Cartão', -p.cartao)}${lin('Dia a dia', -p.dia)}${lin('Guardar para a meta', -p.guardar)}${lin('Sobra no mês', p.livre, 'tot')}${lin('Sobra acumulada', p.acumulado)}</div></section>` : `<p class="vazio">A previsão começa em ${nomeMes(D.cfg.inicio)}.</p>`}`;
   },
   contas() {
+    if (M < D.cfg.inicio) {
+      $('#topo').innerHTML = topoMes('Contas') + `<p class="sub">Nada para pagar aqui</p>`;
+      return `<section class="cartao"><h2>Mês fora do plano</h2><p>Suas contas começam em ${nomeMes(D.cfg.inicio)}.</p><button class="bt leve" data-a="inicio">Ver ${nomeMes(D.cfg.inicio)}</button></section>`;
+    }
     const r = C.resumo(D, M, mesAtual()), pago = id => !!D.pagos[M + ':' + id];
-    const fx = D.fixos.filter(x => C.ativo(x, M)).map(x => ({ id: x.id, nome: x.nome, valor: x.valor, dia: x.dia })), compras = D.cartao.filter(c => C.naFatura(c, M));
+    const fx = C.contas(D, M).map(x => ({ id: x.id, nome: x.nome, valor: x.valor, dia: x.dia, opcional: !!x.opcional, pulada: C.pulada(D, x, M) })), compras = D.cartao.filter(c => C.naFatura(c, M));
     if (compras.length) fx.push({ id: 'cartao', nome: 'Cartão', valor: r.cartao, dia: D.cfg.cartao.paga });
     fx.sort((a, b) => (a.dia || 99) - (b.dia || 99));
-    const falta = fx.filter(x => !pago(x.id)).reduce((t, x) => t + (x.valor || 0), 0), rest = r.terceiro - r.recebido;
-    $('#topo').innerHTML = topoMes('Contas') + `<p class="sub">Falta pagar</p><div class="grande">${R(falta)}</div>`;
-    return `<section class="cartao"><h2>Vencimentos</h2><div class="lista">${fx.map(x => `<button class="linha ${pago(x.id) ? 'pago' : ''}" data-a="pagar" data-id="${esc(x.id)}" aria-pressed="${pago(x.id)}"><span class="caixa">${ic('ok', 18)}</span><span class="t"><b>${esc(x.nome)}</b><small>${x.dia ? 'Dia ' + esc(x.dia) : 'Sem dia definido'}</small></span><span class="v">${x.valor == null ? 'Sem valor' : R(x.valor)}</span></button>`).join('') || '<p class="vazio">Nenhuma conta neste mês.</p>'}</div></section>
+    const soma = l => l.filter(x => !pago(x.id) && !x.pulada).reduce((t, x) => t + (x.valor || 0), 0);
+    const obr = fx.filter(x => !x.opcional), opc = fx.filter(x => x.opcional), rest = r.terceiro - r.recebido;
+    $('#topo').innerHTML = topoMes('Contas') + `<p class="sub">Falta pagar${opc.length ? ', sem os opcionais' : ''}</p><div class="grande">${R(soma(obr))}</div>`;
+    const conta = x => { const p = pago(x.id); return `<div class="linha ${x.pulada ? 'pulada' : p ? 'pago' : ''}"><button class="miolo" ${x.pulada ? 'disabled' : ''} data-a="pagar" data-id="${esc(x.id)}" aria-pressed="${p}"><span class="caixa">${ic('ok', 18)}</span><span class="t"><b>${esc(x.nome)}</b><small>${x.pulada ? 'Pulado' : x.dia ? 'Dia ' + esc(x.dia) : 'Sem dia definido'}</small></span><span class="v">${x.valor == null ? 'Sem valor' : R(x.valor)}</span></button>${x.opcional && !p ? `<button class="mini" data-a="pular" data-id="${esc(x.id)}" aria-label="${x.pulada ? 'Voltar' : 'Pular'} ${esc(x.nome)}">${x.pulada ? 'Voltar' : 'Pular'}</button>` : ''}</div>`; };
+    return `<section class="cartao"><div class="cab"><h2>Obrigatórias</h2><span>Toque para marcar</span></div><div class="lista">${obr.map(conta).join('') || '<p class="vazio">Nenhuma conta neste mês.</p>'}</div></section>
+      ${opc.length ? `<section class="cartao"><div class="cab"><h2>Opcionais</h2><span>Faltam ${R(soma(opc))}</span></div><div class="lista">${opc.map(conta).join('')}</div></section>` : ''}
       ${compras.length ? `<section class="cartao"><div class="cab"><h2>Na fatura</h2><span>Fecha dia ${esc(D.cfg.cartao.fecha)}</span></div><div class="lista">${compras.map(c => { const k = C.meses(c.ini, M).length; return `<button class="linha" data-a="item" data-l="cartao" data-id="${esc(c.id)}"><span class="t"><b>${esc(c.nome)}</b><small>${c.n > 1 ? `Parcela ${k} de ${c.n}` : 'Parcela única'}${c.quem === 'outro' ? ', ' + esc(D.cfg.terceiro) : ''}</small></span><span class="v">${R(c.valor)}</span></button>`; }).join('')}</div></section>` : ''}
       ${r.terceiro || r.recebido ? `<section class="cartao"><div class="cab"><h2>${esc(D.cfg.terceiro)}: parte na fatura</h2><span class="v">${R(r.terceiro)}</span></div><p>Pagou ${R(r.recebido)}. ${rest > 0 ? 'Faltam ' + R(rest) + '.' : 'Tudo certo neste mês.'}</p><button class="bt leve" data-a="terceiro">Anotar pagamento</button></section>` : ''}`;
   },
@@ -121,7 +133,7 @@ const telas = {
       ${sec('Atalhos', 'atalhos', a => a.preco != null ? R(a.preco) : 'Digitar', 'Novo atalho')}
       ${sec('Limites por categoria', 'cats', c => c.lim ? R(c.lim) : 'Sem limite')}
       ${sec('Renda', 'renda', x => R(x.valor), 'Nova renda')}
-      ${sec('Contas fixas', 'fixos', x => x.valor == null ? 'Sem valor' : R(x.valor), 'Nova conta')}
+      ${sec('Contas fixas', 'fixos', x => (x.opcional ? 'Opcional, ' : '') + (x.valor == null ? 'sem valor' : R(x.valor)), 'Nova conta')}
       ${sec('Compras parceladas', 'cartao', x => `${x.n} x ${R(x.valor)}`, 'Nova compra')}`;
   }
 };
@@ -169,7 +181,7 @@ const FORM = {
   atalhos: ['atalho', x => campo('Nome', 'nome', x.nome) + dinheiro('Preço comum (vazio = digitar na hora)', 'preco', x.preco) + escolhe('Categoria', 'cat', opCats(), x.cat || 'outros') + escolhe('Desenho', 'ic', [['carro', 'Carro'], ['moto', 'Moto'], ['onibus', 'Ônibus'], ['prato', 'Prato'], ['bandeja', 'Bandeja'], ['carrinho', 'Carrinho'], ['coracao', 'Coração'], ['tesoura', 'Tesoura'], ['remedio', 'Remédio'], ['presente', 'Presente'], ['mais', 'Mais']], x.ic || 'mais'), ['preco']],
   cats: ['limite', x => dinheiro('Limite por mês (vazio = sem limite)', 'lim', x.lim, true), ['lim']],
   renda: ['renda', x => campo('De onde vem', 'nome', x.nome) + dinheiro('Valor', 'valor', x.valor, true) + `<div class="dois">${campo('Primeiro mês', 'ini', x.ini, 'type="month"')}${campo('Último mês', 'fim', x.fim, 'type="month"')}</div>`, ['valor'], ['valor']],
-  fixos: ['conta', x => campo('Conta', 'nome', x.nome) + dinheiro('Valor', 'valor', x.valor, true) + `<div class="dois">${campo('Vence dia', 'dia', x.dia, 'inputmode="numeric"')}${escolhe('Categoria', 'cat', opCats(), x.cat || 'outros')}</div><div class="dois">${campo('Primeiro mês', 'ini', x.ini, 'type="month"')}${campo('Último mês', 'fim', x.fim, 'type="month"')}</div>`, ['valor']],
+  fixos: ['conta', x => campo('Conta', 'nome', x.nome) + dinheiro('Valor', 'valor', x.valor, true) + `<div class="dois">${campo('Vence dia', 'dia', x.dia, 'inputmode="numeric"')}${escolhe('Categoria', 'cat', opCats(), x.cat || 'outros')}</div>${escolhe('Tipo', 'opcional', [['nao', 'Obrigatória'], ['sim', 'Opcional, posso pular']], x.opcional ? 'sim' : 'nao')}<div class="dois">${campo('Primeiro mês', 'ini', x.ini, 'type="month"')}${campo('Último mês', 'fim', x.fim, 'type="month"')}</div>`, ['valor']],
   cartao: ['compra', x => campo('Compra', 'nome', x.nome) + dinheiro('Valor da parcela', 'valor', x.valor, true) + `<div class="dois">${campo('Parcelas', 'n', x.n || 1, 'inputmode="numeric"')}${campo('Primeira fatura', 'ini', x.ini || M, 'type="month"')}</div>` + escolhe('De quem é', 'quem', [['eu', 'Minha'], ['outro', D.cfg.terceiro]], x.quem || 'eu'), ['valor'], ['valor', 'ini']]
 };
 function editaItem(l, id) {
@@ -181,6 +193,7 @@ function editaItem(l, id) {
       if (valores.includes(k)) { if (v === '') v = null; else { v = C.lerValor(v); if (v == null) return falha('Confira o valor, como 12,50.'); } }
       else if (k === 'dia' || k === 'n') { if (v === '') v = k === 'n' ? 1 : null; else { v = Number(v); if (!Number.isInteger(v) || v < 1 || v > (k === 'dia' ? 31 : 120)) return falha(k === 'dia' ? 'O dia vai de 1 a 31.' : 'Confira o número de parcelas.'); } }
       else if (k === 'ini' || k === 'fim') v = v || null;
+      else if (k === 'opcional') v = v === 'sim';
       r[k] = v;
     }
     if ('nome' in f && !r.nome) return falha('Escreva um nome.');
@@ -208,7 +221,18 @@ async function exportar() {
 function leCopia(t) {
   t = String(t || '').replace(/[\u201c\u201d]/g, '"'); const a = t.indexOf('{'), b = t.lastIndexOf('}');
   if (a < 0 || b < a) return null;
-  try { return valida(JSON.parse(t.slice(a, b + 1))); } catch (e) { return null; }
+  try { const d = JSON.parse(t.slice(a, b + 1)); return d.ajuste ? ajusta(d) : valida(d); } catch (e) { return null; }
+}
+// Um ajuste troca só os itens citados (pelo id) e mantém gastos, pagos e o que foi guardado.
+function ajusta(aj) {
+  const d = copia(D); let n = 0;
+  for (const l of ['cats', 'atalhos', 'renda', 'fixos', 'cartao']) for (const x of aj[l] || []) {
+    const i = d[l].findIndex(y => y.id === x.id);
+    if (i >= 0 && x.apagar) d[l].splice(i, 1); else if (i >= 0) Object.assign(d[l][i], x); else if (x.nome) d[l].push(x); else continue;
+    n++;
+  }
+  if (aj.cfg && typeof aj.cfg === 'object') { Object.assign(d.cfg, aj.cfg); n++; }
+  return n ? valida(d) : null;
 }
 function carrega(d) {
   const antes = D; D = d; M = prende(mesAtual()); aba = 'anotar'; salva(); if ($('#folha').open) fecha(); scrollTo(0, 0);
@@ -246,6 +270,8 @@ const acoes = {
   atalho: b => { const a = D.atalhos.find(x => x.id === b.dataset.id); if (a.preco != null) anota({ nome: a.nome, valor: a.preco, cat: a.cat }); else editaGasto({ nome: a.nome, cat: a.cat }, true); },
   gasto: b => editaGasto(D.gastos.find(g => g.id === b.dataset.id)), item: b => editaItem(b.dataset.l, b.dataset.id),
   pagar: b => { const k = M + ':' + b.dataset.id; if (D.pagos[k]) delete D.pagos[k]; else D.pagos[k] = true; salva(); },
+  pular: b => { const k = M + ':' + b.dataset.id; if (D.pulos[k]) delete D.pulos[k]; else D.pulos[k] = true; salva(); },
+  inicio: () => { M = D.cfg.inicio; desenha(); scrollTo(0, 0); },
   terceiro: () => { const m = M; folha(`${D.cfg.terceiro} pagou quanto?`, dinheiro(`Total pago em ${nomeMes(m)}`, 'valor', D.terceiroPagou[m], true), f => { const v = C.lerValor(f.valor || '0'); if (v == null) return falha('Digite um valor, como 300.'); if (v) D.terceiroPagou[m] = v; else delete D.terceiroPagou[m]; salva(); avisa('Pagamento anotado'); }); },
   guardar: b => guardar(b.dataset.m), exportar, importar, colar, plano, fechar: fecha,
   apagar: () => { const f = aoApagar; fecha(); f && f(); }, aviso: b => { const f = acaoAviso[b.dataset.k]; $('#aviso').classList.remove('on'); f && f(); }

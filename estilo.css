@@ -56,3 +56,6 @@ label .din{font-size:28px;font-weight:700;height:64px}
 .dois{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .erro{color:var(--erro);font-weight:600}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.miolo{flex:1;display:flex;align-items:center;gap:12px;min-height:44px;text-align:left}
+.mini{min-height:44px;padding:0 14px;border-radius:12px;background:var(--salvia);color:var(--mata);font-weight:600;font-size:15px}
+.pulada .miolo{opacity:.6;cursor:default}.pulada .v{text-decoration:line-through}

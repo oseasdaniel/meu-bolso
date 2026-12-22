@@ -8,6 +8,9 @@
   };
   const meses = (ini, fim) => { const r = []; for (let m = ini; m <= fim; m = addM(m, 1)) r.push(m); return r; };
   const ativo = (x, m) => (!x.ini || x.ini <= m) && (!x.fim || x.fim >= m);
+  // Contas fixas que valem no mês. Sem primeiro mês, a conta começa junto com o plano.
+  const contas = (d, m) => m < d.cfg.inicio ? [] : d.fixos.filter(x => ativo(x, m));
+  const pulada = (d, x, m) => !!(x.opcional && d.pulos && d.pulos[m + ':' + x.id]);
   const naFatura = (c, m) => !!c.ini && c.ini <= m && addM(c.ini, (Number(c.n) || 1) - 1) >= m;
 
   function reaisPorCategoria(d, m) {
@@ -25,7 +28,8 @@
   }
   function resumo(d, m, mesAtual) {
     const renda = soma(d.renda.filter(x => ativo(x, m)), x => x.valor);
-    const fixos = soma(d.fixos.filter(x => ativo(x, m)), x => x.valor);
+    const valem = contas(d, m).filter(x => !pulada(d, x, m));
+    const fixos = soma(valem, x => x.valor), opcionais = soma(valem.filter(x => x.opcional), x => x.valor);
     const itens = d.cartao.filter(c => naFatura(c, m));
     const cartao = soma(itens, c => c.valor);
     const terceiro = soma(itens.filter(c => c.quem === 'outro'), c => c.valor);
@@ -34,7 +38,7 @@
     const gastos = fixos + cartao + dia;
     const guardar = d.guardei[m] != null ? Number(d.guardei[m]) : Number(d.cfg.guardarMes) || 0;
     const sobra = renda + recebido - gastos;
-    return { m, renda, fixos, cartao, terceiro, dia, recebido, gastos, sobra, guardar, livre: sobra - guardar };
+    return { m, renda, fixos, opcionais, cartao, terceiro, dia, recebido, gastos, sobra, guardar, livre: sobra - guardar };
   }
   function previsao(d, mesAtual) {
     let ac = 0;
@@ -79,6 +83,6 @@
     }
     return { valor: valor != null ? valor : melhor && melhor.preco != null ? melhor.preco : null, atalho: melhor, ontem: /\bontem\b/.test(txt) };
   }
-  const api = { addM, meses, ativo, naFatura, reaisPorCategoria, diaADia, resumo, previsao, meta, lerValor, entender };
+  const api = { addM, meses, ativo, contas, pulada, naFatura, reaisPorCategoria, diaADia, resumo, previsao, meta, lerValor, entender };
   if (typeof module !== 'undefined') module.exports = api; else raiz.Calc = api;
 })(this);
